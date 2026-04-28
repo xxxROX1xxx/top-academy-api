@@ -1,0 +1,14 @@
+# Build
+build/
+cmake-build-*/
+
+# Output
+downloads/
+
+# Sensitive
+tokens.json
+
+# IDE
+.idea/
+.vscode/
+*.swp
