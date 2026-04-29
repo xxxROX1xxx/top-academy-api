@@ -118,7 +118,7 @@ std::optional<AuthResult> ApiClient::login(const std::string& username, const st
     std::string url = std::string(config::API_BASE_URL) + "/auth/login";
 
     nlohmann::json body;
-    body["application_key"] = config::getApplicationKey();
+    body["application_key"] = config::APPLICATION_KEY;
     body["id_city"] = nullptr;
     body["password"] = password;
     body["username"] = username;

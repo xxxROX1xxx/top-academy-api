@@ -20,7 +20,6 @@ FetchContent_MakeAvailable(json)
 add_executable(top_academy_api
     src/main.cpp
     src/api.cpp
-    src/config.cpp
 )
 
 target_include_directories(top_academy_api PRIVATE
