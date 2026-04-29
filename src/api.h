@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include <optional>
+#include <ctime>
 #include <nlohmann/json.hpp>
 
 namespace top_academy {
@@ -68,6 +69,9 @@ public:
     // Авторизация
     std::optional<AuthResult> login(const std::string& username, const std::string& password);
 
+    // Обновление токена
+    bool refreshToken();
+
     // Получение домашних заданий
     // status: 0=просроченные, 1=сданные, 2=на проверке, 3=текущие, 4=все
     std::vector<Homework> getHomework(int group_id = 4, int page = 1, int status = 3, int type = 0);
@@ -80,6 +84,7 @@ public:
     bool loadTokens(const std::string& filename);
 
     bool isAuthenticated() const { return !access_token_.empty(); }
+    bool isTokenExpired() const;
 
 private:
     std::string makeGetRequest(const std::string& url, const std::string& token = "");
@@ -88,6 +93,7 @@ private:
     void* curl_; // CURL* handle
     std::string access_token_;
     std::string refresh_token_;
+    std::time_t access_token_expires_; // Время истечения access_token
 };
 
 // Парсинг JSON

@@ -141,6 +141,7 @@ std::optional<AuthResult> ApiClient::login(const std::string& username, const st
         AuthResult result = parseAuthResult(json);
         access_token_ = result.access_token;
         refresh_token_ = result.refresh_token;
+        access_token_expires_ = std::time(nullptr) + result.expires_in_access;
 
         return result;
     } catch (const nlohmann::json::exception& e) {
@@ -155,6 +156,18 @@ std::vector<Homework> ApiClient::getHomework(int group_id, int page, int status,
     if (access_token_.empty()) {
         std::cerr << "Не авторизован. Сначала вызовите login()." << std::endl;
         return result;
+    }
+
+    // Автообновление токена если истёк
+    if (isTokenExpired()) {
+        std::cout << "Токен истёк, обновление... ";
+        if (refreshToken()) {
+            std::cout << "✓ Успешно\n";
+        } else {
+            std::cout << "❌ Ошибка\n";
+            std::cerr << "Не удалось обновить токен. Требуется повторная авторизация." << std::endl;
+            return result;
+        }
     }
 
     std::ostringstream url_stream;
@@ -247,6 +260,7 @@ bool ApiClient::saveTokens(const std::string& filename) const {
     nlohmann::json j;
     j["access_token"] = access_token_;
     j["refresh_token"] = refresh_token_;
+    j["access_token_expires"] = access_token_expires_;
 
     std::ofstream file(filename);
     if (!file) {
@@ -267,8 +281,56 @@ bool ApiClient::loadTokens(const std::string& filename) {
         file >> j;
         access_token_ = j.value("access_token", "");
         refresh_token_ = j.value("refresh_token", "");
+        access_token_expires_ = j.value("access_token_expires", static_cast<std::time_t>(0));
         return !access_token_.empty();
     } catch (const nlohmann::json::exception&) {
+        return false;
+    }
+}
+
+bool ApiClient::isTokenExpired() const {
+    if (access_token_expires_ == 0) return true;
+    // Обновляем за минуту до истечения
+    return std::time(nullptr) >= (access_token_expires_ - 60);
+}
+
+bool ApiClient::refreshToken() {
+    if (refresh_token_.empty()) {
+        return false;
+    }
+
+    std::string url = std::string(config::API_BASE_URL) + "/auth/refresh";
+
+    nlohmann::json body;
+    body["application_key"] = config::APPLICATION_KEY;
+    body["refresh_token"] = refresh_token_;
+
+    std::string response = makePostRequest(url, body.dump());
+
+    if (response.empty()) {
+        std::cerr << "Пустой ответ при обновлении токена" << std::endl;
+        return false;
+    }
+
+    try {
+        auto json = nlohmann::json::parse(response);
+
+        if (json.contains("error")) {
+            std::cerr << "Ошибка обновления токена: " << json["error"] << std::endl;
+            return false;
+        }
+
+        access_token_ = json.value("access_token", "");
+        refresh_token_ = json.value("refresh_token", refresh_token_);
+        int expires_in = json.value("expires_in_access", 3600);
+        access_token_expires_ = std::time(nullptr) + expires_in;
+
+        // Сохраняем обновлённые токены
+        saveTokens(config::TOKENS_FILE);
+
+        return !access_token_.empty();
+    } catch (const nlohmann::json::exception& e) {
+        std::cerr << "Ошибка парсинга JSON: " << e.what() << std::endl;
         return false;
     }
 }
